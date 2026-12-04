@@ -158,6 +158,7 @@ def configure(path: Path) -> None:
         _ensure_skills_tables(conn)
         _ensure_strix_scans_table(conn)
         _ensure_vulnerabilities_table(conn)
+        _ensure_auth_tables(conn)
 
 
 def _ensure_project_columns(conn: sqlite3.Connection) -> None:
@@ -288,6 +289,34 @@ def _ensure_vulnerabilities_table(conn: sqlite3.Connection) -> None:
                 updated_at TEXT,
                 PRIMARY KEY (id, project_id),
                 FOREIGN KEY (fact_id, project_id) REFERENCES facts(id, project_id) ON DELETE CASCADE
+            )
+        """)
+
+
+def _ensure_auth_tables(conn: sqlite3.Connection) -> None:
+    tables = {
+        row["name"]
+        for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        )
+    }
+    if "users" not in tables:
+        conn.execute("""\
+            CREATE TABLE users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                display_name TEXT NOT NULL DEFAULT '',
+                role TEXT NOT NULL DEFAULT 'user',
+                created_at TEXT NOT NULL
+            )
+        """)
+    if "auth_tokens" not in tables:
+        conn.execute("""\
+            CREATE TABLE auth_tokens (
+                token TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL
             )
         """)
 

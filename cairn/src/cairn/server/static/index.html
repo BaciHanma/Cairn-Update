@@ -228,6 +228,74 @@
 </head>
 <body class="bg-slate-50 text-slate-800 h-screen flex flex-col overflow-hidden" :class="{ 'select-none cursor-col-resize': isResizingPanel }" x-data="cairnApp()">
 
+<!-- ═══════════ LOGIN / REGISTER VIEW ═══════════ -->
+<div x-show="!authenticated" class="fixed inset-0 z-[100] flex items-center justify-center bg-gradient-to-br from-slate-100 via-slate-50 to-blue-50">
+  <div class="w-full max-w-md mx-4">
+    <div class="text-center mb-8">
+      <div class="inline-flex items-center justify-center h-16 w-16 rounded-2xl border border-slate-200 bg-white shadow-lg shadow-slate-200/50 mb-4">
+        <img src="/static/favicon.svg" alt="" class="w-10 h-10 block">
+      </div>
+      <h1 class="text-2xl font-bold text-slate-800 tracking-tight">Cairn</h1>
+      <p class="text-sm text-slate-500 mt-1">Fact-graph collaborative exploration protocol</p>
+    </div>
+
+    <div class="bg-white rounded-2xl shadow-xl shadow-slate-200/60 border border-slate-200/60 overflow-hidden">
+      <div class="flex border-b border-slate-200/80">
+        <button @click="authMode = 'login'"
+          class="flex-1 py-3 text-sm font-medium transition"
+          :class="authMode === 'login' ? 'text-blue-600 border-b-2 border-blue-500 bg-blue-50/40' : 'text-slate-400 hover:text-slate-600'">
+          Sign In
+        </button>
+        <button @click="authMode = 'register'"
+          class="flex-1 py-3 text-sm font-medium transition"
+          :class="authMode === 'register' ? 'text-blue-600 border-b-2 border-blue-500 bg-blue-50/40' : 'text-slate-400 hover:text-slate-600'">
+          Register
+        </button>
+      </div>
+
+      <div class="p-6 space-y-4">
+        <p x-show="!authHasUsers && authMode === 'register'" class="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+          First user will be created as <strong>admin</strong>.
+        </p>
+
+        <div x-show="authMode === 'register'">
+          <label class="block text-xs font-medium text-slate-500 mb-1.5">Display Name</label>
+          <input x-model="authForm.display_name" type="text" placeholder="Your name"
+            class="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 transition placeholder:text-slate-300"
+            @keydown.enter="authSubmit()">
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-500 mb-1.5">Username</label>
+          <input x-model="authForm.username" type="text" placeholder="Username" autocomplete="username"
+            class="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 transition placeholder:text-slate-300"
+            @keydown.enter="authSubmit()">
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-500 mb-1.5">Password</label>
+          <input x-model="authForm.password" type="password" placeholder="Password" autocomplete="current-password"
+            class="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 transition placeholder:text-slate-300"
+            @keydown.enter="authSubmit()">
+        </div>
+
+        <p x-show="authError" class="text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2" x-text="authError"></p>
+
+        <button @click="authSubmit()" :disabled="authLoading || !authForm.username || !authForm.password"
+          class="w-full py-2.5 bg-blue-500 text-white rounded-xl text-sm font-medium hover:bg-blue-600 transition disabled:opacity-40 shadow-sm shadow-blue-200">
+          <span x-show="!authLoading" x-text="authMode === 'login' ? 'Sign In' : 'Create Account'"></span>
+          <span x-show="authLoading" class="inline-flex items-center gap-2">
+            <svg class="animate-spin h-4 w-4" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+            Processing...
+          </span>
+        </button>
+      </div>
+    </div>
+
+    <p class="text-center text-xs text-slate-400 mt-6">Secured access &middot; All actions are logged</p>
+  </div>
+</div>
+
 <!-- ═══════════ PROJECT LIST VIEW ═══════════ -->
 <div x-show="view === 'list'" x-cloak class="flex-1 flex flex-col overflow-hidden">
   <header class="bg-white/80 backdrop-blur border-b border-slate-200/60 px-4 py-2.5 flex items-center gap-3 shrink-0">
@@ -285,6 +353,12 @@
       <button @click="loadSettings(); showSettings = true" class="h-7 w-7 rounded-lg border border-slate-200 text-slate-400 hover:bg-slate-50 hover:text-slate-600 transition inline-flex items-center justify-center shrink-0">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7 7 0 0 1 0 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a7 7 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a7 7 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.991a7 7 0 0 1 0-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.28Z"/><path d="M15 12a3 3 0 1 1-6 0-3 3 0 0 1 6 0Z"/></svg>
       </button>
+      <div x-show="currentUser" class="flex items-center gap-1.5 ml-1 pl-1.5 border-l border-slate-200">
+        <span class="text-[11px] text-slate-500 truncate max-w-24" x-text="currentUser?.display_name || currentUser?.username"></span>
+        <button @click="authLogout()" class="h-7 w-7 rounded-lg border border-slate-200 text-slate-400 hover:bg-rose-50 hover:text-rose-500 hover:border-rose-200 transition inline-flex items-center justify-center shrink-0" title="Sign out">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9"/></svg>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -487,6 +561,12 @@
       <button @click="loadSettings(); showSettings = true" class="h-7 w-7 rounded-lg border border-slate-200 text-slate-400 hover:bg-slate-50 hover:text-slate-600 transition inline-flex items-center justify-center shrink-0">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7 7 0 0 1 0 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a7 7 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a7 7 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.991a7 7 0 0 1 0-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.28Z"/><path d="M15 12a3 3 0 1 1-6 0-3 3 0 0 1 6 0Z"/></svg>
       </button>
+      <div x-show="currentUser" class="flex items-center gap-1.5 ml-1 pl-1.5 border-l border-slate-200">
+        <span class="text-[11px] text-slate-500 truncate max-w-24" x-text="currentUser?.display_name || currentUser?.username"></span>
+        <button @click="authLogout()" class="h-7 w-7 rounded-lg border border-slate-200 text-slate-400 hover:bg-rose-50 hover:text-rose-500 hover:border-rose-200 transition inline-flex items-center justify-center shrink-0" title="Sign out">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9"/></svg>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -1401,6 +1481,15 @@
 <script>
 function cairnApp() {
   return {
+    authenticated: false,
+    currentUser: null,
+    authToken: null,
+    authMode: 'login',
+    authHasUsers: true,
+    authForm: { username: '', password: '', display_name: '' },
+    authError: '',
+    authLoading: false,
+
     view: 'list',
     projects: [],
     project: null,
@@ -1486,6 +1575,10 @@ function cairnApp() {
       this._panelResizeStop = () => this.stopPanelResize();
       window.addEventListener('pointermove', this._panelResizeMove);
       window.addEventListener('pointerup', this._panelResizeStop);
+
+      await this.checkAuth();
+      if (!this.authenticated) return;
+
       this.loadLocalPrefs();
       await this.loadProjects();
       await this.loadSettings();
@@ -1511,8 +1604,16 @@ function cairnApp() {
 
     async api(method, path, body) {
       const opts = { method, headers: { 'Content-Type': 'application/json' } };
+      if (this.authToken) opts.headers['Authorization'] = `Bearer ${this.authToken}`;
       if (body) opts.body = JSON.stringify(body);
       const r = await fetch(path, opts);
+      if (r.status === 401 && !path.startsWith('/auth/')) {
+        this.authenticated = false;
+        this.authToken = null;
+        this.currentUser = null;
+        localStorage.removeItem('cairn_token');
+        throw new Error('Session expired — please sign in again');
+      }
       if (r.status === 204) return null;
       const data = await r.json();
       if (!r.ok) {
@@ -1525,7 +1626,9 @@ function cairnApp() {
     },
 
     async fetchText(path) {
-      const r = await fetch(path);
+      const opts = {};
+      if (this.authToken) opts.headers = { 'Authorization': `Bearer ${this.authToken}` };
+      const r = await fetch(path, opts);
       const text = await r.text();
       if (!r.ok) {
         let detail = text;
@@ -1536,6 +1639,89 @@ function cairnApp() {
         throw new Error(detail || `HTTP ${r.status}`);
       }
       return text;
+    },
+
+    // ── Authentication ─────────────────────────────────
+    async checkAuth() {
+      try {
+        const status = await (await fetch('/auth/status')).json();
+        this.authHasUsers = status.has_users;
+        if (!status.has_users) {
+          this.authMode = 'register';
+          return;
+        }
+      } catch { return; }
+
+      const saved = localStorage.getItem('cairn_token');
+      if (!saved) return;
+
+      try {
+        const r = await fetch('/auth/me', { headers: { 'Authorization': `Bearer ${saved}` } });
+        if (r.ok) {
+          const data = await r.json();
+          this.authToken = saved;
+          this.currentUser = data.user;
+          this.authenticated = true;
+        } else {
+          localStorage.removeItem('cairn_token');
+        }
+      } catch {
+        localStorage.removeItem('cairn_token');
+      }
+    },
+
+    async authSubmit() {
+      this.authError = '';
+      this.authLoading = true;
+      try {
+        const endpoint = this.authMode === 'login' ? '/auth/login' : '/auth/register';
+        const payload = this.authMode === 'login'
+          ? { username: this.authForm.username, password: this.authForm.password }
+          : { username: this.authForm.username, password: this.authForm.password, display_name: this.authForm.display_name || this.authForm.username };
+
+        const r = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await r.json();
+        if (!r.ok) {
+          this.authError = data.detail || `Error ${r.status}`;
+          return;
+        }
+        this.authToken = data.token;
+        this.currentUser = data.user;
+        this.authenticated = true;
+        localStorage.setItem('cairn_token', data.token);
+        this.authForm = { username: '', password: '', display_name: '' };
+
+        this.loadLocalPrefs();
+        await this.loadProjects();
+        await this.loadSettings();
+        await this.loadAllSkills();
+        await this.loadTemplates();
+        this.startPolling();
+        window.addEventListener('hashchange', () => this.handleRoute());
+        this.handleRoute();
+      } catch (e) {
+        this.authError = e.message || 'Connection failed';
+      } finally {
+        this.authLoading = false;
+      }
+    },
+
+    async authLogout() {
+      try {
+        await fetch('/auth/logout', {
+          method: 'POST',
+          headers: this.authToken ? { 'Authorization': `Bearer ${this.authToken}` } : {},
+        });
+      } catch {}
+      this.authenticated = false;
+      this.authToken = null;
+      this.currentUser = null;
+      localStorage.removeItem('cairn_token');
+      this.stopPolling();
     },
 
     showToast(msg, type = 'info') {
@@ -2486,6 +2672,13 @@ function cairnApp() {
           await this.loadProjects();
         }
       }, 5000);
+    },
+
+    stopPolling() {
+      if (this.pollTimer) {
+        clearInterval(this.pollTimer);
+        this.pollTimer = null;
+      }
     },
 
     buildElements() {
@@ -3673,9 +3866,11 @@ function cairnApp() {
       event.target.value = '';
       try {
         const buf = await file.arrayBuffer();
+        const hdrs = { 'Content-Type': 'application/octet-stream' };
+        if (this.authToken) hdrs['Authorization'] = `Bearer ${this.authToken}`;
         const resp = await fetch('/skills/import-zip', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/octet-stream' },
+          headers: hdrs,
           body: buf,
         });
         if (!resp.ok) {
