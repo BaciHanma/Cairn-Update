@@ -297,6 +297,7 @@ class Skill(BaseModel):
     name: str
     content: str
     category: str = "general"
+    scripts_dir: str | None = None
     created_at: str
     updated_at: str | None = None
 

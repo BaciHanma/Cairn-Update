@@ -1,0 +1,46 @@
+# ARTEX recon-tools manifest: one `go install`-able module@version per line.
+#
+# Consumed by scripts/build-recon-tools.sh (GOOS=linux CGO_ENABLED=0, no QEMU — same
+# cross-compile-outside-the-Dockerfile pattern build.sh uses for the artex binary
+# itself) and the `recon-tools` CI job in .github/workflows/release.yml.
+#
+# Every version below was verified as a real, existing, go-installable tag via the
+# Go module proxy (https://proxy.golang.org/<module>/@latest) and cross-checked
+# against the GitHub tags API on 2026-10-23. None are guessed. Exceptions are called
+# out inline where a real tag does not exist.
+#
+# Blank lines and lines starting with # are ignored; trailing "# ..." comments on a
+# version line are also stripped before the module path is passed to `go install`.
+
+# --- ProjectDiscovery suite ---
+github.com/projectdiscovery/subfinder/v2/cmd/subfinder@v2.17.0
+github.com/projectdiscovery/httpx/cmd/httpx@v1.12.0
+github.com/projectdiscovery/nuclei/v3/cmd/nuclei@v3.11.1
+github.com/projectdiscovery/naabu/v2/cmd/naabu@v2.6.1
+github.com/projectdiscovery/katana/cmd/katana@v1.8.0
+github.com/projectdiscovery/uncover/cmd/uncover@v1.2.1
+github.com/projectdiscovery/dnsx/cmd/dnsx@v1.3.1
+
+# --- tomnomnom tools ---
+github.com/tomnomnom/anew@v0.1.1
+# gf: tomnomnom/gf has NEVER had a tagged release (GitHub tags API returns an empty
+# list for this repo, confirmed 2026-10-23). @latest is the only option here and
+# resolves to a floating pseudo-version (commit-pinned at build time, not a
+# citable release) -- this is a deliberate, documented exception, not a guess.
+github.com/tomnomnom/gf@latest
+github.com/tomnomnom/waybackurls@v0.1.0
+github.com/tomnomnom/qsreplace@v0.0.3
+github.com/tomnomnom/assetfinder@v0.1.1
+
+# --- Other recon / fuzzing tools ---
+github.com/lc/gau/v2/cmd/gau@v2.2.4
+# dalfox v3.x+ is a ground-up Rust rewrite (Cargo.toml + src/, no go.mod at that tag)
+# and is not go-installable at all. v2.13.0 is the latest tagged release of the
+# still-maintained Go module (module path confirmed as .../dalfox/v2 in its go.mod).
+github.com/hahwul/dalfox/v2@v2.13.0
+github.com/ffuf/ffuf/v2@v2.3.0
+
+# kxss intentionally NOT included -- see scripts/build-recon-tools.sh header and the
+# implementing agent's report for why: the only real path (github.com/tomnomnom/
+# hacks/kxss) sits inside a 50-tool monorepo with zero tags ever cut, so no
+# reproducible version pin is possible, and no properly-versioned fork exists either.

@@ -32,16 +32,32 @@ def format_json_block(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, indent=2)
 
 
-def inject_skills(prompt: str, skills: list[dict[str, Any]]) -> str:
-    if not skills:
+def inject_skills(prompt: str, skills: list[dict[str, Any]], *, include_tools: bool = True) -> str:
+    from cairn.dispatcher.toolbox import format_scripts_for_prompt, format_tools_for_prompt
+
+    parts = []
+
+    if include_tools:
+        tools_section = format_tools_for_prompt()
+        if tools_section:
+            parts.append(tools_section)
+
+    if skills:
+        sections = []
+        for skill in skills:
+            section = f"### {skill['name']}\n{skill['content']}"
+            scripts_dir = skill.get("scripts_dir")
+            if scripts_dir:
+                section += format_scripts_for_prompt(skill["name"], scripts_dir)
+            sections.append(section)
+        skills_block = (
+            "\n\n# Skills\n"
+            "The following skills are available for this task:\n\n"
+            + "\n\n".join(sections)
+            + "\n"
+        )
+        parts.append(skills_block)
+
+    if not parts:
         return prompt
-    sections = []
-    for skill in skills:
-        sections.append(f"### {skill['name']}\n{skill['content']}")
-    skills_block = (
-        "\n\n# Skills\n"
-        "The following skills are available for this task:\n\n"
-        + "\n\n".join(sections)
-        + "\n"
-    )
-    return prompt + skills_block
+    return prompt + "".join(parts)

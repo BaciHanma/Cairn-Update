@@ -270,11 +270,13 @@ def next_skill_id(conn: sqlite3.Connection) -> str:
 
 
 def skill_from_row(row: sqlite3.Row) -> Skill:
+    keys = row.keys()
     return Skill(
         id=row["id"],
         name=row["name"],
         content=row["content"],
         category=row["category"],
+        scripts_dir=row["scripts_dir"] if "scripts_dir" in keys else None,
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )

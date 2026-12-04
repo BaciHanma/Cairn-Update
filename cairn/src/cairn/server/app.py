@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 from cairn import __version__
 from cairn.server import db
-from cairn.server.routers import export, hints, intents, models, projects, reports, settings, skills, strix, templates, vulnerabilities
+from cairn.server.routers import export, hints, intents, models, projects, reports, settings, skills, strix, templates, tools, vulnerabilities
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -36,6 +36,7 @@ app.include_router(models.router)
 app.include_router(skills.router)
 app.include_router(strix.router)
 app.include_router(templates.router)
+app.include_router(tools.router)
 
 
 @app.get("/", include_in_schema=False)

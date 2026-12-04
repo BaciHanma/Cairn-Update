@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import io
 import re
+import stat
 import zipfile
 
 from fastapi import APIRouter, HTTPException, Request
 
+from cairn.dispatcher.toolbox import get_scripts_base
 from cairn.server.db import get_conn
 from cairn.server.models import (
     CreateSkillRequest,
@@ -144,6 +146,25 @@ async def import_skills_zip(request: Request):
     if not skill_files:
         raise HTTPException(400, "No SKILL.md files found in ZIP")
 
+    scripts_base = get_scripts_base()
+    skill_scripts: dict[str, str] = {}
+    for name in zf.namelist():
+        parts = name.split("/")
+        if len(parts) >= 3 and "scripts/" in name and not name.endswith("/"):
+            skill_folder = parts[1] if parts[0] == "skills" else parts[0]
+            try:
+                script_data = zf.read(name)
+                scripts_idx = next(i for i, p in enumerate(parts) if p == "scripts")
+                rel_path = "/".join(parts[scripts_idx + 1:])
+                dest = scripts_base / skill_folder / rel_path
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(script_data)
+                if rel_path.endswith((".sh", ".py", ".rb", ".pl")):
+                    dest.chmod(dest.stat().st_mode | stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH)
+                skill_scripts[skill_folder] = str(scripts_base / skill_folder)
+            except Exception:
+                continue
+
     imported = 0
     skipped = 0
     updated = 0
@@ -155,20 +176,23 @@ async def import_skills_zip(request: Request):
                 skipped += 1
                 continue
 
+            skill_folder = path.split("/")[-2] if "/" in path else ""
+            sd = skill_scripts.get(skill_folder)
+
             existing = conn.execute(
                 "SELECT id FROM skills WHERE name = ?", (parsed["name"],)
             ).fetchone()
             if existing:
                 conn.execute(
-                    "UPDATE skills SET content = ?, category = ?, updated_at = ? WHERE id = ?",
-                    (parsed["content"], parsed["category"], now, existing["id"]),
+                    "UPDATE skills SET content = ?, category = ?, scripts_dir = COALESCE(?, scripts_dir), updated_at = ? WHERE id = ?",
+                    (parsed["content"], parsed["category"], sd, now, existing["id"]),
                 )
                 updated += 1
             else:
                 sid = next_skill_id(conn)
                 conn.execute(
-                    "INSERT INTO skills (id, name, content, category, created_at) VALUES (?, ?, ?, ?, ?)",
-                    (sid, parsed["name"], parsed["content"], parsed["category"], now),
+                    "INSERT INTO skills (id, name, content, category, scripts_dir, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    (sid, parsed["name"], parsed["content"], parsed["category"], sd, now),
                 )
                 imported += 1
 

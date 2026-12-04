@@ -208,11 +208,16 @@ def _ensure_skills_tables(conn: sqlite3.Connection) -> None:
                 name TEXT NOT NULL,
                 content TEXT NOT NULL,
                 category TEXT NOT NULL DEFAULT 'general',
+                scripts_dir TEXT,
                 created_at TEXT NOT NULL,
                 updated_at TEXT,
                 PRIMARY KEY (id)
             )
         """)
+    else:
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(skills)")}
+        if "scripts_dir" not in columns:
+            conn.execute("ALTER TABLE skills ADD COLUMN scripts_dir TEXT")
     if "project_skills" not in tables:
         conn.execute("""\
             CREATE TABLE project_skills (
