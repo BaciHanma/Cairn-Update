@@ -1,6 +1,10 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+import io
+import re
+import zipfile
+
+from fastapi import APIRouter, HTTPException, UploadFile, File
 
 from cairn.server.db import get_conn
 from cairn.server.models import (
@@ -17,6 +21,8 @@ from cairn.server.services import (
 )
 
 router = APIRouter(tags=["skills"])
+
+_FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 
 
 @router.get("/skills", response_model=list[Skill])
@@ -86,6 +92,114 @@ def delete_skill(skill_id: str):
         if row is None:
             raise HTTPException(404, "Skill not found")
         conn.execute("DELETE FROM skills WHERE id = ?", (skill_id,))
+
+
+def _parse_skill_md(text: str) -> dict[str, str]:
+    """Parse a SKILL.md with YAML frontmatter into name, description, category, content."""
+    m = _FRONTMATTER_RE.match(text)
+    meta: dict[str, str] = {}
+    body = text
+    if m:
+        for line in m.group(1).splitlines():
+            if ":" in line:
+                key, _, val = line.partition(":")
+                val = val.strip().strip('"').strip("'")
+                meta[key.strip()] = val
+        body = text[m.end():]
+    name = meta.get("name", "").strip()
+    description = meta.get("description", "").strip()
+    category = meta.get("category", "").strip() or "pentest"
+    content = body.strip()
+    if description and content:
+        content = f"{description}\n\n{content}"
+    return {"name": name, "description": description, "category": category, "content": content}
+
+
+@router.post("/skills/import-zip")
+async def import_skills_zip(file: UploadFile = File(...)):
+    """Import skills from a ZIP file. Each skill is a folder with a SKILL.md file."""
+    if not file.filename or not file.filename.lower().endswith(".zip"):
+        raise HTTPException(400, "File must be a .zip")
+
+    raw = await file.read()
+    if len(raw) > 100 * 1024 * 1024:
+        raise HTTPException(413, "ZIP file too large (max 100MB)")
+
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(raw))
+    except zipfile.BadZipFile:
+        raise HTTPException(400, "Invalid ZIP file")
+
+    skill_files: dict[str, str] = {}
+    for name in zf.namelist():
+        if name.endswith("/SKILL.md"):
+            try:
+                skill_files[name] = zf.read(name).decode("utf-8")
+            except (UnicodeDecodeError, KeyError):
+                continue
+
+    if not skill_files:
+        raise HTTPException(400, "No SKILL.md files found in ZIP")
+
+    imported = 0
+    skipped = 0
+    updated = 0
+    with get_conn() as conn:
+        now = utcnow()
+        for path, text in skill_files.items():
+            parsed = _parse_skill_md(text)
+            if not parsed["name"] or not parsed["content"]:
+                skipped += 1
+                continue
+
+            existing = conn.execute(
+                "SELECT id FROM skills WHERE name = ?", (parsed["name"],)
+            ).fetchone()
+            if existing:
+                conn.execute(
+                    "UPDATE skills SET content = ?, category = ?, updated_at = ? WHERE id = ?",
+                    (parsed["content"], parsed["category"], now, existing["id"]),
+                )
+                updated += 1
+            else:
+                sid = next_skill_id(conn)
+                conn.execute(
+                    "INSERT INTO skills (id, name, content, category, created_at) VALUES (?, ?, ?, ?, ?)",
+                    (sid, parsed["name"], parsed["content"], parsed["category"], now),
+                )
+                imported += 1
+
+    # Also collect reference files content and append to relevant skills
+    ref_contents: dict[str, list[str]] = {}
+    for name in zf.namelist():
+        parts = name.split("/")
+        if len(parts) >= 3 and name.endswith(".md") and not name.endswith("SKILL.md"):
+            skill_folder = parts[1] if parts[0] == "skills" else parts[0]
+            try:
+                ref_text = zf.read(name).decode("utf-8").strip()
+                if ref_text:
+                    ref_contents.setdefault(skill_folder, []).append(ref_text)
+            except (UnicodeDecodeError, KeyError):
+                continue
+
+    if ref_contents:
+        with get_conn() as conn:
+            now = utcnow()
+            for skill_name, refs in ref_contents.items():
+                row = conn.execute(
+                    "SELECT id, content FROM skills WHERE name = ?", (skill_name,)
+                ).fetchone()
+                if row:
+                    combined = row["content"]
+                    for ref in refs:
+                        combined += f"\n\n---\n\n{ref}"
+                    conn.execute(
+                        "UPDATE skills SET content = ?, updated_at = ? WHERE id = ?",
+                        (combined, now, row["id"]),
+                    )
+
+    zf.close()
+    return {"imported": imported, "updated": updated, "skipped": skipped, "total": len(skill_files)}
 
 
 @router.get("/projects/{project_id}/skills", response_model=list[Skill])

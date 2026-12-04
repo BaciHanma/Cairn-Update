@@ -898,8 +898,25 @@
   <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 border border-slate-200/60" @click.stop>
     <h3 class="text-base font-semibold text-slate-700 mb-4">New Project</h3>
     <div class="space-y-3">
+      <!-- Template Selector -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-[11px] text-slate-400 font-medium uppercase tracking-wider">Template (optional)</span>
+          <button x-show="newProject.templateId" @click="clearTemplate()" class="text-[11px] text-slate-400 hover:text-red-400">Clear template</button>
+        </div>
+        <select @change="applyTemplate($event.target.value); $event.target.value = ''" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-100 focus:border-brand-400 transition">
+          <option value="">— Select a bug bounty template —</option>
+          <template x-for="tpl in projectTemplates" :key="tpl.id">
+            <option :value="tpl.id" x-text="tpl.name"></option>
+          </template>
+        </select>
+        <template x-if="newProject.templateId">
+          <p class="text-[11px] text-green-600 mt-1">Template applied — edit the domain placeholder below</p>
+        </template>
+      </div>
+
       <input x-model="newProject.title" placeholder="Project title" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-100 focus:border-brand-400 transition placeholder:text-slate-300">
-      <textarea x-model="newProject.origin" placeholder="Origin — starting point" rows="2" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-100 focus:border-brand-400 transition placeholder:text-slate-300"></textarea>
+      <textarea x-model="newProject.origin" placeholder="Origin — starting point (e.g. *.example.com)" rows="2" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-100 focus:border-brand-400 transition placeholder:text-slate-300"></textarea>
       <textarea x-model="newProject.goal" placeholder="Goal — what to achieve" rows="2" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-100 focus:border-brand-400 transition placeholder:text-slate-300"></textarea>
       <label class="flex items-center gap-2 px-1 text-sm text-slate-600">
         <input type="checkbox" x-model="newProject.bootstrap" class="h-4 w-4 rounded border-slate-300 text-brand-500 focus:ring-brand-200">
@@ -1178,7 +1195,13 @@
   <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl mx-4 border border-slate-200/60 overflow-hidden flex flex-col" style="max-height:85vh" @click.stop>
     <div class="px-5 py-4 border-b border-slate-200/80 flex items-center justify-between gap-3 shrink-0">
       <h3 class="text-base font-semibold text-slate-700">Skills Library</h3>
-      <button @click="showSkillsModal = false" class="text-slate-400 hover:text-slate-600 transition text-sm">Close</button>
+      <div class="flex items-center gap-2">
+        <label class="px-3 py-1.5 text-xs bg-purple-100 text-purple-700 rounded-lg font-medium hover:bg-purple-200 transition cursor-pointer">
+          Import ZIP
+          <input type="file" accept=".zip" @change="importSkillsZip($event)" class="hidden">
+        </label>
+        <button @click="showSkillsModal = false" class="text-slate-400 hover:text-slate-600 transition text-sm">Close</button>
+      </div>
     </div>
     <div class="flex-1 overflow-y-auto p-5 space-y-4">
       <div class="rounded-xl border border-purple-200 bg-purple-50/50 p-4 space-y-3">
@@ -1187,6 +1210,7 @@
         <div class="flex gap-2">
           <select x-model="skillForm.category" class="px-3 py-2 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-purple-100 focus:border-purple-400 transition">
             <option value="general">General</option>
+            <option value="pentest">Pentest</option>
             <option value="reconnaissance">Reconnaissance</option>
             <option value="exploitation">Exploitation</option>
             <option value="enumeration">Enumeration</option>
@@ -1373,7 +1397,8 @@ function cairnApp() {
     strixForm: { target: '', scan_mode: 'quick', max_budget_usd: 10, strix_model: '' },
     strixPolling: null,
 
-    newProject: { title: '', origin: '', goal: '', bootstrap: true, hints: [{ content: '' }], skill_ids: [] },
+    projectTemplates: [],
+    newProject: { title: '', origin: '', goal: '', bootstrap: true, hints: [{ content: '' }], skill_ids: [], templateId: null },
     intentForm: { description: '' },
     concludeForm: { description: '', intentId: '' },
     completeForm: { description: '' },
@@ -1414,6 +1439,7 @@ function cairnApp() {
       await this.loadProjects();
       await this.loadSettings();
       await this.loadAllSkills();
+      await this.loadTemplates();
       this.startPolling();
       window.addEventListener('hashchange', () => this.handleRoute());
       this.handleRoute();
@@ -3553,10 +3579,58 @@ function cairnApp() {
           await this.api('PUT', `/projects/${projectId}/skills`, { skill_ids: skillIds });
         }
         this.showNewProject = false;
-        this.newProject = { title:'', origin:'', goal:'', bootstrap: true, hints: [{ content:'' }], skill_ids: [] };
+        this.newProject = { title:'', origin:'', goal:'', bootstrap: true, hints: [{ content:'' }], skill_ids: [], templateId: null };
         await this.loadProjects();
         await this.openProject(projectId);
         this.showToast('Project created');
+      } catch(e) { this.showToast(e.message, 'error'); }
+    },
+
+    // ── Templates ──────────────────────────────────────
+    async loadTemplates() {
+      try {
+        this.projectTemplates = await this.api('GET', '/templates');
+      } catch(e) { this.projectTemplates = []; }
+    },
+
+    applyTemplate(templateId) {
+      if (!templateId) return;
+      const tpl = this.projectTemplates.find(t => t.id === templateId);
+      if (!tpl) return;
+      this.newProject.templateId = templateId;
+      this.newProject.title = tpl.name;
+      this.newProject.origin = tpl.origin;
+      this.newProject.goal = tpl.goal;
+      this.newProject.hints = tpl.hints.map(h => ({ content: h }));
+      // Auto-match suggested skills by name
+      const matchedIds = [];
+      for (const sugName of tpl.suggested_skills) {
+        const found = this.allSkills.find(s => s.name === sugName);
+        if (found) matchedIds.push(found.id);
+      }
+      this.newProject.skill_ids = matchedIds;
+    },
+
+    clearTemplate() {
+      this.newProject = { title:'', origin:'', goal:'', bootstrap: true, hints: [{ content:'' }], skill_ids: [], templateId: null };
+    },
+
+    // ── Skills ZIP Import ──────────────────────────────
+    async importSkillsZip(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      event.target.value = '';
+      const formData = new FormData();
+      formData.append('file', file);
+      try {
+        const resp = await fetch('/skills/import-zip', { method: 'POST', body: formData });
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({}));
+          throw new Error(err.detail || 'Import failed');
+        }
+        const data = await resp.json();
+        await this.loadAllSkills();
+        this.showToast(`Imported ${data.imported} new, ${data.updated} updated skills (${data.skipped} skipped)`);
       } catch(e) { this.showToast(e.message, 'error'); }
     },
 
