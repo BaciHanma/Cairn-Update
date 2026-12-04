@@ -4,7 +4,7 @@ import io
 import re
 import zipfile
 
-from fastapi import APIRouter, HTTPException, UploadFile, File
+from fastapi import APIRouter, HTTPException, Request
 
 from cairn.server.db import get_conn
 from cairn.server.models import (
@@ -116,14 +116,17 @@ def _parse_skill_md(text: str) -> dict[str, str]:
 
 
 @router.post("/skills/import-zip")
-async def import_skills_zip(file: UploadFile = File(...)):
-    """Import skills from a ZIP file. Each skill is a folder with a SKILL.md file."""
-    if not file.filename or not file.filename.lower().endswith(".zip"):
-        raise HTTPException(400, "File must be a .zip")
+async def import_skills_zip(request: Request):
+    """Import skills from a ZIP file. Each skill is a folder with a SKILL.md file.
 
-    raw = await file.read()
+    Accepts the raw ZIP bytes as the request body (Content-Type: application/zip
+    or application/octet-stream).
+    """
+    raw = await request.body()
     if len(raw) > 100 * 1024 * 1024:
         raise HTTPException(413, "ZIP file too large (max 100MB)")
+    if len(raw) < 4:
+        raise HTTPException(400, "Empty or invalid body — send the ZIP file as raw bytes")
 
     try:
         zf = zipfile.ZipFile(io.BytesIO(raw))
